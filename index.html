@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <title>Pregnancy Tracker</title>
+</head>
+<body class="bg-pink-50 p-6">
+    <div class="max-w-md mx-auto bg-white rounded-3xl shadow-lg overflow-hidden mb-10">
+        
+        <div class="p-4 bg-pink-100 border-b flex justify-between items-center">
+            <div>
+                <label class="text-[10px] font-bold text-pink-600 uppercase">Set LMP Date</label>
+                <input type="date" id="lmpDate" onchange="calculateJourney()" class="block text-xs bg-transparent font-bold text-gray-700 outline-none">
+            </div>
+            <div class="text-right">
+                <p class="text-[10px] font-bold text-pink-600 uppercase">Due Date</p>
+                <p id="dueDateDisplay" class="text-xs font-black text-gray-700">Not Set</p>
+            </div>
+        </div>
+
+        <div class="bg-pink-500 p-8 text-white text-center">
+            <h1 class="text-sm uppercase tracking-widest opacity-80">Current Day</h1>
+            <div id="dayDisplay" class="text-7xl font-black my-2">1</div>
+            <p id="fruit-display" class="text-pink-200 font-bold uppercase tracking-widest text-xs mt-1">Size: Growing</p>
+            <input type="range" id="daySlider" min="1" max="280" value="1" oninput="updateUI()" class="w-full h-2 bg-pink-300 rounded-lg appearance-none cursor-pointer mt-4">
+        </div>
+
+        <div class="p-8 text-center">
+            <div class="w-full aspect-square bg-gray-100 rounded-2xl border-4 border-pink-100 flex items-center justify-center overflow-hidden mx-auto">
+                <img id="baby-img" src="" class="w-full h-full object-contain">
+            </div>
+            
+            <div class="mt-8 space-y-4 text-left">
+                <div class="bg-pink-50 p-4 rounded-xl border-l-4 border-pink-400">
+                    <h3 class="text-xs font-bold text-pink-500 uppercase">Message for Mom</h3>
+                    <p id="mom-msg" class="text-gray-700 italic mt-1 font-medium"></p>
+                </div>
+                <div class="bg-blue-50 p-4 rounded-xl border-l-4 border-blue-400">
+                    <h3 class="text-xs font-bold text-blue-500 uppercase">Message for Dad</h3>
+                    <p id="dad-msg" class="text-gray-700 italic mt-1 font-medium"></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-6 bg-gray-50 border-t">
+            <h2 class="text-sm font-bold text-gray-400 uppercase mb-3">Log Daily Vitals</h2>
+             <div class="flex gap-2 mb-4">
+                <input type="text" id="bp" placeholder="BP (120/80)" class="w-1/2 p-3 border rounded-xl outline-none focus:ring-2 focus:ring-pink-300">
+                <input type="text" id="hr" placeholder="HR (80)" class="w-1/2 p-3 border rounded-xl outline-none focus:ring-2 focus:ring-pink-300">
+            </div>
+            <button onclick="saveData()" class="w-full bg-pink-500 text-white font-bold py-3 rounded-xl shadow-md hover:bg-pink-600 active:scale-95 transition-all">SAVE VITALS</button>
+        </div>
+
+        <div class="p-6 border-t">
+            <h2 class="text-sm font-bold text-gray-400 uppercase mb-3 text-center">History</h2>
+            <div class="overflow-hidden border rounded-xl">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-100 text-gray-600 uppercase text-[10px]">
+                        <tr><th class="p-3">Log</th><th class="p-3">BP</th><th class="p-3">HR</th></tr>
+                    </thead>
+                    <tbody id="vitals-list" class="divide-y"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = "http://127.0.0.1:8000";
+
+        function calculateJourney() {
+            const lmpInput = document.getElementById('lmpDate').value;
+            if (!lmpInput) return;
+            const lmp = new Date(lmpInput);
+            const dueDate = new Date(lmp);
+            dueDate.setDate(dueDate.getDate() + 280);
+            document.getElementById('dueDateDisplay').innerText = dueDate.toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'});
+
+            const diffDays = Math.ceil((new Date() - lmp) / (1000 * 60 * 60 * 24));
+            if (diffDays >= 1 && diffDays <= 280) {
+                document.getElementById('daySlider').value = diffDays;
+                updateUI();
+            }
+        }
+
+        async function updateUI() {
+            const day = document.getElementById('daySlider').value;
+            document.getElementById('dayDisplay').innerText = day;
+            try {
+                const res = await fetch(`${API}/get-daily-update/${day}`);
+                const data = await res.json();
+                document.getElementById('baby-img').src = `${API}${data.img}`;
+                document.getElementById('mom-msg').innerText = data.mom;
+                document.getElementById('dad-msg').innerText = data.dad;
+                document.getElementById('fruit-display').innerText = "Baby Size: " + data.fruit;
+            } catch (e) { document.getElementById('fruit-display').innerText = "Server Offline"; }
+        }
+
+        async function saveData() {
+            const bp = document.getElementById('bp').value;
+            const hr = document.getElementById('hr').value;
+            if(!bp || !hr) return alert("Fill BP and HR");
+            const fd = new FormData();
+            fd.append('bp', bp); fd.append('hr', hr);
+            await fetch(`${API}/save-vitals`, { method: 'POST', body: fd });
+            document.getElementById('bp').value = ''; document.getElementById('hr').value = '';
+            loadVitals();
+        }
+
+        async function loadVitals() {
+            try {
+                const res = await fetch(`${API}/get-vitals`);
+                const data = await res.json();
+                const list = document.getElementById('vitals-list');
+                list.innerHTML = data.map(item => `
+                    <tr class="hover:bg-gray-50">
+                        <td class="p-3 text-gray-400 text-xs font-mono">#${item.id}</td>
+                        <td class="p-3 font-bold text-gray-700">${item.bp}</td>
+                        <td class="p-3 font-bold text-blue-500">${item.hr} bpm</td>
+                    </tr>`).join('');
+            } catch (e) {}
+        }
+
+        updateUI();
+        loadVitals();
+    </script>
+</body>
+</html>
